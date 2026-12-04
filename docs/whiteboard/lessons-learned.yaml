@@ -2339,5 +2339,117 @@ entries:
     by: "projects/agent-context-budget-cn/code/quote_tidy.py（下一课随项目拷过去）"
     from: [ext:agent第22课]
 
+  - id: E335
+    stage: edit
+    level: 默认
+    rule: "半径不到 90 的圆（放大镜、小人头、火漆、剪刀把、勾号底圈）画成整圆路径，不用合成器的圆：合成器给圆加正负四像素的手抖，小圆会画成疙瘩。在 `_build_tail.py` 的 `_settle_fades` 里统一换，合成器不动。"
+    why: "第 23 课 s1、s2、s4 的放大镜和小人头在远程全尺寸帧上像画坏了；第 22 课逐个改过放大镜（E324），这次统一在收尾处换。"
+    by: "projects/agent-compaction-cn/scripts/_build_tail.py（下一课随项目拷过去）"
+    from: [ext:agent第23课]
+
+  - id: E336
+    stage: edit
+    level: 清单
+    rule: "板书改完，每个画面事件收尾前约 0.55 秒取一张远程全尺寸帧（约 140 张，一分钟渲完），逐张对着旁白看：标签压不压下一行、同一句写没写两遍、有没有空板、脚注贴不贴别的字。离线预览只用来摆位置，不当最后依据。"
+    why: "第 23 课四块板离线预览改了三轮，排版检查也 0 错，仍在 138 张全尺寸帧里看出 8 处要改的（D35–D42）。"
+    by: "projects/agent-compaction-cn/validation/edit_stage_notes.md；渲法 whiteboard_render.py --stills <时刻…> --remote-cpu"
+    from: [ext:agent第23课]
+
+  - id: E337
+    stage: edit
+    level: 清单
+    rule: "会移动的道具不从老师或搭档站的那一侧滑进来：静止时不重叠，滑动的头半秒会钻到角色身后。从下方升上来或直接淡入；绳子、箭头等它停稳再画。"
+    why: "第 23 课课末的纸摞从右边滑进来，被搭档挡住约三分之一，真实排版检查报 6 处，离线预览看不出来。"
+    by: "docs/whiteboard_layout_check.py（under-character）"
+    from: [ext:agent第23课]
+
+  - id: E338
+    stage: edit
+    level: 清单
+    rule: "评审说某处“看不完”，改完要量那一屏实际停了几秒（从最后一个字写完到收起），不是照动作句做了就算；能读完的底线按字数定，一般不少于 3 秒。"
+    why: "第 23 课场景门第 1 条小意见照动作句做了，第二个模型的差额仍只停 1.5 秒；量过才把下一张卡推迟两秒。"
+    by: "人工；时刻在 artifacts/whiteboard_scenes.json 的 at／dur／until"
+    from: [ext:agent第23课]
+
+  - id: E339
+    stage: edit
+    level: 检查
+    rule: "老师一个姿势停不足 1.5 秒就换，看着像闪了一下：构建后跑 code/check_pose_dwell.py；同一句里要换两次的，删掉中间那个。"
+    why: "第 23 课三处姿势只停 0.35–0.65 秒，逐张静帧看不出，从样片抽过渡条带才看到。"
+    by: "projects/agent-compaction-cn/code/check_pose_dwell.py（下一课随项目拷过去）"
+    from: [ext:agent第23课]
+
+  - id: E340
+    stage: scene
+    level: 清单
+    rule: "判定线有两个条件时，板上的线写全两个，数也给两个（例：少对几问、几份变差几份变好），学生才能自己核；旁白只说结论。两条线（看变没变差、敢不敢用）同屏时各写各的名字。"
+    why: "第 23 课场景门指出：板上只写了“少对 20 问以上”，没写“变差的份数”，照着板算会得出另一个结论。"
+    by: "projects/agent-compaction-cn/code/make_board_view_l23.py（断言线与数成对出现）"
+    from: [ext:agent第23课]
+
+  - id: E341
+    stage: assets
+    level: 清单
+    rule: "盲听核读音用学生会听到的那一段（题干末尾到答案），不单切一个选项；配音片段文件名带哈希，脚本从 narration_timeline.json 取，不拼文件名。"
+    why: "第 23 课“乙，先别删”单独切出来五次里三次听成“一”，连着前后选项听就对。"
+    by: "projects/agent-compaction-cn/code/blind_listen_l23.py"
+    from: [ext:agent第23课]
+
+  - id: E342
+    stage: plan
+    level: 清单
+    rule: "两个模型要在一节课里反复对照时，先定两个固定颜色写进共用件常量再派板书，避开本课已经有含义的颜色；不沿用上一课的。"
+    why: "第 22 课的蓝在第 23 课要留给“最近三个来回”，场景门提醒会混。"
+    by: "projects/agent-compaction-cn/scripts/_body_common.py 的 MODEL_STYLE"
+    from: [ext:agent第23课]
+
+  - id: E343
+    stage: edit
+    level: 默认
+    rule: "停笔点放在内容区左下、实测条下面的空白处（1920×1080 里约 x 60、y 965），不放在实测条那一行；笔从停笔点起身的提前量 0.4 秒，不要 0.7 秒。会动的道具（升上来、滑进来的）不让笔跟着扫：建完删掉它那段笔迹。"
+    why: "第 23 课样片门：停笔点在 (60, 900)，笔帽正好压住实测条和模型名的头一个字；起身太早，笔慢慢扫过柱图。四块板因此全部重建。"
+    by: "projects/agent-compaction-cn/scripts/_body_common.py 的 PEN_REST、park_pen（下一课随项目拷过去）"
+    from: [ext:agent第23课]
+
+  - id: E344
+    stage: compose
+    level: 默认
+    rule: "成片里一处停顿超过核对门槛、决定保留时，收尾脚本只写“托管中由主持登记保留（没有用户原话），交成片门评审定”，不预先写“评审认可”；评审怎么定的，写进验收汇报。"
+    why: "第 23 课成片门评审指出：评审还没开始，final_review.json 的固定句式就写着“成片评审认可”，和 compose-notes.json 说的也不一样。"
+    by: "docs/whiteboard_finish_compose.py 的 _decider、allowed_note"
+    from: [ext:agent第23课]
+
+  - id: E345
+    stage: publish
+    level: 清单
+    rule: "来源页的存档日期一律写 UTC 日期：存档台账 MANIFEST.tsv 由脚本按服务器本地时间（UTC−8）记，取页在 UTC 早上八点以前的，本地还是前一天。取完页当场核一遍本课自己加的几行，和书页、板上的“取页日期”一致；只改本课的行。"
+    why: "第 23 课的来源卡上写“取页日期 12-03”，旁边的“原页存档”却是 12-02：两处都来自自己的记录，差在时区，整站检查查不出来，主持看书页截图才发现。"
+    by: "projects/roadmap-agent-engineer/evidence/archive/MANIFEST.tsv；人工核"
+    from: [ext:agent第23课]
+
+  - id: E346
+    stage: publish
+    level: 清单
+    rule: "派小弟写书章时，任务书里出现的每个数都写清是“第几份的”还是“中位数”，从数据表生成，不手写；章里的算式、图注、跳转时刻由脚本断言，小弟交回的稿子当素材，不当成品。"
+    why: "第 23 课任务书里主持手写了一句“回本按中位数”，小弟照做，把第 1 份的小票和二十份的中位数画进了同一张图；同一份稿还有篇名、命令、跳转时刻的错，最后由主持重写章脚本和记录脚本。"
+    by: "projects/agent-compaction-cn/code/assemble_chapter.py、make_ebook_records.py（每个数都有断言）"
+    from: [ext:agent第23课]
+
+  - id: E347
+    stage: publish
+    level: 清单
+    rule: "课后练习的答案写完，把每条“为什么”单独拿出来，和本课的结论对一遍：排序、连线题的理由最容易顺手说满（“已经写进去了”“这样就不会漏”）。书里写“某个命令会演示什么”，先真跑一遍，默认参数看不到的写清参数；这种说法在章脚本里真跑来断言。"
+    why: "第 23 课讲小结会漏，练习第 3 题答案却写“早的来回已经写进小结里了”；常见疑问说 walk 会演示再压一次，默认参数只压一次。两轮三路交叉复审都没报，发布门评审才看出来。"
+    by: "projects/agent-compaction-cn/code/assemble_chapter.py（walk 的断言）、code/flat_download_check.sh；练习答案人工对"
+    from: [ext:agent第23课]
+
+  - id: E348
+    stage: publish
+    level: 清单
+    rule: "写章之前，把散在各处的承诺收齐：除了各门 minor，还要在计划文件和 validation/ 里搜“书里”“进书”“延伸阅读”（计划的口径一节、规则补记、读数笔记、事实核对），逐条写进 publish_carry.md，章写完逐条指到小节再勾；不写的登记成偏离。大纲原文的每条要点也对一遍：附录的固定句说的是“每一个要点”。"
+    why: "第 23 课的计划和实测补记答应在书里写五处说明，写章时漏了，其中一处是大纲要点；带走清单没收这两个来源，两轮交叉复审和两次发布门评审都没发现，是主持放行后写汇报才查出来的。"
+    by: "人工勾；projects/agent-compaction-cn/review/ACCEPTANCE.md 第 5b 节是漏项的样子"
+    from: [ext:agent第23课]
+
 # 只对应某一课的事实或来龙去脉，不提升为规则（整课渲染耗时流水、留给后面课复用的例子、路线候选等）
 narrative: [P6-16, H17-5, H19-1, H19-3, H20-1, H20-5, H21-5, H22-7, H23-5, H24-7, H24-8, H25-7, H26-7, H27-5, H28-7, H29-7, H30-5, H31-8, H32-8, H42-7, Hvu-22, Hexp-24, Hexp-25]

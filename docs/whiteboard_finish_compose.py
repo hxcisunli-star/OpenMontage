@@ -101,8 +101,8 @@ def main():
         lref_txt = "；本机局部对照（K3、K6）没有做（validation/local-ref.json 不存在）"
     allowed_sil = m.get("allowed_silences") or []   # a silence that was kept on purpose (whiteboard_verify.py --allow-silence); it is reported, never hidden.  WHO decided is not recorded in the data: see _decider below
     # who decided to keep it: under delegation (the assets gate was passed by review, protocol 3a) nobody said it in words, so the record must not say the user did (lesson 7 compose-gate review, same kind as E146)
-    _decider = "托管中由复审对话代为决定保留（没有用户原话），成片评审认可" if _by_review else "用户已决定保留"
-    allowed_note = ("；" + ("托管中代为决定保留的停顿" if _by_review else "经用户接受的停顿") + "：" + "；".join(f"{s['start']:.2f}–{s['end']:.2f}（{s['duration']:.2f} 秒）{s['reason']}" for s in allowed_sil)) if allowed_sil else ""
+    _decider = "托管中由主持登记保留（没有用户原话），交成片门评审定" if _by_review else "用户已决定保留"
+    allowed_note = ("；" + ("托管中主持登记保留、交评审定的停顿" if _by_review else "经用户接受的停顿") + "：" + "；".join(f"{s['start']:.2f}–{s['end']:.2f}（{s['duration']:.2f} 秒）{s['reason']}" for s in allowed_sil)) if allowed_sil else ""
     check_ok = all(m["checks"].values())
 
     review = {"version": "1.0", "output_path": "renders/final.mp4", "status": "pass" if check_ok else "fail", "checks": {
