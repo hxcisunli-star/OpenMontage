@@ -7,7 +7,7 @@ reviewer (a fresh read-only Claude Opus run, `whiteboard_gate.py review ... --he
 
 Needs the host's `whiteboard_gate.py request <project> <stage>` first (it lists the material and fingerprints it).  What `run` does:
   1. copies the material into /home/MyProject/_scratch/gate-<project>-<stage>-<n>/m/ (WHY.md, INDEX.md; never .env, keys, tokens; refuses a text file that looks like it holds a key or an ip:port);
-     videos are shrunk to a 480p proxy (cut in 90 s pieces), pictures and sound are copied as they are
+     videos are shrunk to a 480p proxy (cut in equal pieces of at most 90 s), pictures and sound are copied as they are
   2. Gemini (agy, read-only, one run per audio file group / video piece): blind transcription of the sound and what is seen on screen, compared by THIS script with the expected text (3+ differing characters = flagged)
   3. Codex sol (read-only, pictures attached with -i, at most 6 big-model runs on the whole machine): checks against the stage checklist, quotes must be verbatim (checked here)
   4. writes projects/<p>/review/gate-helpers-<stage>-<n>/{gemini.json,codex.json,manifest.json}; manifest.fingerprint is the material's fingerprint (the review refuses a stale one)
@@ -16,6 +16,7 @@ Tests: WB_HELPER_FAKE_DIR=<dir with fake_gemini.json / fake_codex.json> replaces
 import argparse
 import difflib
 import json
+import math
 import os
 import re
 import shutil
@@ -33,7 +34,9 @@ import whiteboard_gate as G  # noqa: E402
 
 SCRATCH = Path(os.environ.get("WB_HELPER_SCRATCH", "/home/MyProject/_scratch"))
 AGY = "/home/MyProject/openhands-team/.runtime/antigravity-cli/agy"
-GEMINI_MODEL = "gemini-4-hydrogen-high"  # 2026-11-12 user: use Gemini 4 Hydrogen instead of 3.8 Flash (trial: same audio accuracy, better on-screen text, ~3x faster)
+GEMINI_MODEL = "gemini-4-neon-high"  # 2026-12-05 user: switch to Gemini 4 Neon, the new flagship (agy 1.5.25). Trial (lesson 8 final 0-90 s proxy + 40 s narration, 1 run each):
+# audio word-for-word both 151/151; on-screen text Neon read more right and marked small text "unclear" where Hydrogen invented words; ~2x slower
+# (160 s vs 82 s), similar tokens. Archive: projects/_agy_ws_archive/neon-trial-20261205/. Before: gemini-4-hydrogen-high (2026-11-12).
 CODEX_MODEL, CODEX_EFFORT = "gpt-6.1-sol", "xhigh"
 CODEX_MACHINE_MAX = 6
 # 2026-11-09: overflow to the user's second server ("codexbox", its own official subscription account, so real extra quota).
@@ -41,7 +44,7 @@ CODEX_MACHINE_MAX = 6
 CODEXBOX = os.environ.get("WB_CODEXBOX", "/root/.claude/scripts/codex/codexbox.py")
 REMOTE_CODEX_MAX = 3
 CODEXBOX_PY = os.environ.get("WB_CODEXBOX_PY", "/usr/bin/python3")   # needs pexpect; the project venv has none
-GEMINI_PARALLEL = 4
+GEMINI_PARALLEL = 2   # 2026-12-06 (UTC) user: was 4; lesson 24 edit gate n=2 helpers (4 Neon + 3 Codex + proxy cuts) were stopped by Claude Code for low memory
 PIECE_SECONDS = 90
 # file names that hold credentials; "SECRET" alone is not enough (lesson 4's memory test calls its cases r01_003_qwen_SECRET_FULL.json) - the content scan below still runs
 SKIP_NAMES = re.compile(r"(^\.env|\.env$|crosscheck|oauth|credential|(^|[_.-])(client_)?secrets?\.(json|txt|ya?ml|env)$|\.youtube-token|\.key$|\.pem$|id_rsa)", re.I)
@@ -65,11 +68,23 @@ def _safe_remove(ws):
 
 
 def _proxy(src, dst_dir, stem):
-    """480p proxy of a video, cut in PIECE_SECONDS pieces; returns the piece files."""
+    """480p proxy of a video, cut in equal pieces of at most PIECE_SECONDS; returns the piece files.
+
+    Equal pieces, not fixed PIECE_SECONDS ones: a fixed cut left a tail of a few seconds (the end fade), which Gemini
+    read as one blank frame with no sound, so the whole helper run failed (lesson 22 and 23 compose gates)."""
     dst_dir.mkdir(parents=True, exist_ok=True)
     pat = dst_dir / f"{stem}.proxy_%02d.mp4"
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf", "scale=-2:480", "-c:v", "libx264", "-preset", "veryfast", "-crf", "33", "-c:a", "aac", "-b:a", "64k", "-ac", "1",
-                        "-f", "segment", "-segment_time", str(PIECE_SECONDS), "-reset_timestamps", "1", str(pat)], capture_output=True, text=True, timeout=1800)
+    seg = float(PIECE_SECONDS)
+    pr = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)], capture_output=True, text=True, timeout=120)
+    try:
+        dur = float(pr.stdout.strip())
+        if dur > PIECE_SECONDS:
+            seg = dur / math.ceil(dur / PIECE_SECONDS)
+    except ValueError:
+        pass
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf", "scale=-2:480", "-c:v", "libx264", "-preset", "veryfast", "-crf", "33",
+                        "-force_key_frames", f"expr:gte(t,n_forced*{seg:.3f})", "-c:a", "aac", "-b:a", "64k", "-ac", "1",
+                        "-f", "segment", "-segment_time", f"{seg:.3f}", "-reset_timestamps", "1", str(pat)], capture_output=True, text=True, timeout=1800)
     if r.returncode != 0:
         raise RuntimeError(f"ffmpeg proxy failed for {src.name}: {r.stderr[-300:]}")
     return sorted(dst_dir.glob(f"{stem}.proxy_*.mp4"))
@@ -203,6 +218,12 @@ def expected_texts(ws, P):
             continue
         if isinstance(vt.get("T"), str):
             out.setdefault("voice_sample_T.wav", vt["T"])
+        # "Q" is a list of pieces (question, then each option) read into one file: join them, or the Q sample gets no expected text and no automatic
+        # comparison (lesson 24 sample gate: the reviewer had to compare it by hand)
+        q = vt.get("Q")
+        qtext = q if isinstance(q, str) else "".join(x.get("text", "") if isinstance(x, dict) else str(x) for x in q) if isinstance(q, list) else ""
+        if qtext:
+            out.setdefault("voice_sample_Q.wav", qtext)
         dia = "".join(x.get("text", "") for x in vt.get("dialogue", []) if isinstance(x, dict))
         if dia:
             for w in (P / "assets/audio/samples").glob("voice_sample_P_*.wav"):
