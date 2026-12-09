@@ -15,6 +15,9 @@ export interface WordCaption {
   // Force a page break after this word (e.g. sentence or scene boundaries).
   // Useful for CJK captions where pages should align with clause boundaries.
   pageBreakAfter?: boolean;
+  // Per-word font override (e.g. Latin capitals whose glyphs in a handwriting
+  // font look like CJK characters, such as a square "O").
+  fontFamily?: string;
 }
 
 type CaptionOverlayProps = {
@@ -118,6 +121,7 @@ const PageRenderer: React.FC<{
                   // previous behavior; for CJK it prevents mid-word breaks.
                   display: "inline-block",
                   whiteSpace: "nowrap",
+                  ...(w.fontFamily ? { fontFamily: w.fontFamily } : {}),
                   color: isActive ? highlightColor : isPast ? color : `${color}99`,
                   transition: "none", // CSS transitions forbidden in Remotion
                   textShadow: isActive
@@ -151,6 +155,9 @@ export const CaptionOverlay: React.FC<CaptionOverlayProps> = ({
   return (
     <AbsoluteFill>
       {pages.map((page, i) => {
+        // 静默页：全是空字的一页什么都不画（第 13 课：预测题后的 3 秒思考静默里不显示字幕；它仍占一页，所以上一页在它开始时结束）。
+        // 有字的页不受影响，旧课的输出逐字节不变。
+        if (page.words.every((w) => w.word.trim() === "")) return null;
         const fromFrame = Math.round((page.startMs / 1000) * fps);
         const nextStart = pages[i + 1]?.startMs ?? page.endMs + 500;
         const duration = Math.max(
