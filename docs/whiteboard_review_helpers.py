@@ -37,6 +37,16 @@ AGY = "/home/MyProject/openhands-team/.runtime/antigravity-cli/agy"
 GEMINI_MODEL = "gemini-4-neon-high"  # 2026-12-05 user: switch to Gemini 4 Neon, the new flagship (agy 1.5.25). Trial (lesson 8 final 0-90 s proxy + 40 s narration, 1 run each):
 # audio word-for-word both 151/151; on-screen text Neon read more right and marked small text "unclear" where Hydrogen invented words; ~2x slower
 # (160 s vs 82 s), similar tokens. Archive: projects/_agy_ws_archive/neon-trial-20261205/. Before: gemini-4-hydrogen-high (2026-11-12).
+GEMINI_EAR_MODEL = "gemini-4-hydrogen-high"  # 2026-12-09 user ("按你建议的1和2一起改"; Gemini weekly quota was at 45%): Neon only where on-screen text is read
+# (the edit/compose video pieces); listening (blind transcription, pronunciation) and reading text go to Hydrogen, which heard 151/151 like Neon in the 12-05 trial.
+GEMINI_READER_IN_TEXT_GATES = os.environ.get("WB_GEMINI_READER") == "1"   # 2026-12-09 user: text gates (plan ... publish) send no Gemini run by default; Codex + Opus review
+
+
+def gemini_model(kind):
+    """The agy model for one helper job: Neon for video pieces (reads the board), Hydrogen for the rest (audio, pinyin, reader)."""
+    return GEMINI_MODEL if kind == "video" else GEMINI_EAR_MODEL
+
+
 CODEX_MODEL, CODEX_EFFORT = "gpt-6.1-sol", "xhigh"
 CODEX_MACHINE_MAX = 6
 # 2026-11-09: overflow to the user's second server ("codexbox", its own official subscription account, so real extra quota).
@@ -266,7 +276,7 @@ def gemini_jobs(stage, ws, items, note="", expected=None):
             jobs.append((f"video{i}", f"{common}\n看并听 {v.relative_to(ws)}（约 {PIECE_SECONDS} 秒内的 480p 代理）。events：按时间顺序写画面上出现或变化的东西（秒数只是大概）；heard_text：逐字写听到的旁白；problems：只写你明确看到或听到的毛病（文字被压住或截断、画面和旁白对不上、卡住不动、声音断掉或爆音、同一个角色两张图叠在一起），写 kind 和大约第几秒。注意：这段是从整片按固定时长切出来的代理，第一句和最后一句可能被切在句子中间，切点处的断句不要报；老师或搭档换姿势时有大约半秒的叠化是设计，不要报；问答之间约 3 秒的静默是设计。无法看或听就把 can_see／can_hear 填 false，不要编造。",
                          VIDEO_SCHEMA, "video", [v]))
     texts = [p for p in items["text"]]
-    if stage in ("plan", "proposal", "script", "scene_plan", "publish") and texts:
+    if stage in ("plan", "proposal", "script", "scene_plan", "publish") and texts and GEMINI_READER_IN_TEXT_GATES:
         names = "、".join(str(p.relative_to(ws)) for p in texts[:12])
         jobs.append(("reader", f"{common}\n你是一个大一零基础新生，读这些文字材料：{names}。把你一遍读不懂、卡住、前后矛盾、或者觉得被当成已经懂了的地方列出来（hard_sentences：where 写文件与位置，quote 逐字引原句不超过 80 字，why 写为什么）；unclear_or_contradictory 写整体上说不清的事。没有就写空数组。",
                      READ_SCHEMA, "reader", texts[:12]))
@@ -285,7 +295,7 @@ def run_gemini(job, ws, fake):
     env = dict(os.environ, LIGHTPANDA_DISABLE_TELEMETRY="true")
     t0 = time.time()
     try:
-        r = subprocess.run(["timeout", "1500", AGY, "-p", prompt, "--model", GEMINI_MODEL, "--sandbox", "--json-schema", str(sch), "--output-format", "json"],
+        r = subprocess.run(["timeout", "1500", AGY, "-p", prompt, "--model", gemini_model(kind), "--sandbox", "--json-schema", str(sch), "--output-format", "json"],
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=ws, env=env, timeout=1560)
     except subprocess.TimeoutExpired:
         return {"name": name, "status": "failed", "reason": "timeout", "kind": kind, "files": [str(f.relative_to(ws)) for f in files]}
@@ -309,7 +319,7 @@ def run_gemini(job, ws, fake):
         ok, why = bool(data.get("events")) and (bool((data.get("heard_text") or "").strip()) or data.get("can_hear") is True), "no events or no heard text for the piece"
     else:
         ok, why = True, ""
-    return {"name": name, "status": "ok" if ok else "failed", "reason": "" if ok else why, "kind": kind,
+    return {"name": name, "status": "ok" if ok else "failed", "reason": "" if ok else why, "kind": kind, "model": gemini_model(kind),
             "files": [str(f.relative_to(ws)) for f in files], "result": data, "seconds": round(time.time() - t0, 1)}
 
 
@@ -499,7 +509,7 @@ def cmd_run(args):
         need_gem = stage in G.MEDIA_GATES
         if gj:
             manifest["gemini"] = {"status": "ok" if gem_runs and all(r["status"] == "ok" for r in gem_runs) else "failed", "runs": len(gem_runs),
-                                  "failed": [r["name"] for r in gem_runs if r["status"] != "ok"], "model": GEMINI_MODEL}
+                                  "failed": [r["name"] for r in gem_runs if r["status"] != "ok"], "model": ", ".join(sorted({gemini_model(r.get("kind")) for r in gem_runs}))}
         elif need_gem:
             manifest["gemini"] = {"status": "failed", "reason": "no audio/video in the material to listen to or watch"} if args.only != "codex" else {"status": "skipped"}
         if cj:
