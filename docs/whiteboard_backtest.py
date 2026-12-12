@@ -99,6 +99,12 @@ def t_script_lint():
     s2["sections"][2]["text"] += "这里用折半。"
     e2, _w2, _i2 = L.lint(s2, 43, allow=["折半"])
     check("script_lint: --allow lets this lesson's new term through", not any("折半" in x for x in e2))
+    # agent lesson 28 (2026-12-10): “最高四十二分” is a score, not the hard word 二分; a real 二分 is still caught
+    s3 = copy.deepcopy(base)
+    s3["sections"][2]["text"] += "最高四十二分。"
+    e3, _w3, _i3 = L.lint(s3, 43)
+    check("script_lint: a numeral ending in 二分 (四十二分) is not the hard word 二分", not any("二分" in x for x in e3))
+    mut("a hard word that starts with a numeral (二分)", lambda s: s["sections"][2].__setitem__("text", s["sections"][2]["text"] + "这里用二分。"), "hard word “二分”")
 
 
 def t_lint_mixed():

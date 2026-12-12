@@ -40,6 +40,18 @@ def lesson_from_scripts(proj):
     return int(m.group(1)) if m else None
 
 
+CN_DIGITS = "零〇一二两三四五六七八九十百千万"
+
+
+def term_hits(term, text):
+    """Where a hard word occurs. A word that starts with a Chinese numeral (二分, 二进制) is not that word when it is the tail of a
+    spoken number: “最高四十二分” is forty-two points, not binary search (lesson 28 of the agent series, 2026-12-10)."""
+    hits = [m.start() for m in re.finditer(re.escape(term), text)]
+    if term[0] in CN_DIGITS:
+        hits = [i for i in hits if i == 0 or text[i - 1] not in CN_DIGITS]
+    return hits
+
+
 def lint(script, lesson, allow=(), target=None, series="c", forbid_terms=None):
     strict_from = SERIES_STRICT_FROM.get(series, STRICT_FROM)
     secs = script["sections"]
@@ -60,9 +72,9 @@ def lint(script, lesson, allow=(), target=None, series="c", forbid_terms=None):
         errors.append(f"{len(digits)} Arabic digit(s) in the narration (say the number in Chinese characters)")
     for term, spec in load_terms(series).items():
         n = lesson if lesson is not None else 999
-        if n >= spec.get("from", strict_from) and n not in (spec.get("allow_in") or []) and term not in allow and term in text:
-            where = next((s["id"] for s in secs if term in s["text"]), "?")
-            errors.append(f"hard word “{term}” x{text.count(term)} (first in {where}); say it plainly, or --allow it as this lesson's new term")
+        if n >= spec.get("from", strict_from) and n not in (spec.get("allow_in") or []) and term not in allow and term_hits(term, text):
+            where = next((s["id"] for s in secs if term_hits(term, s["text"])), "?")
+            errors.append(f"hard word “{term}” x{len(term_hits(term, text))} (first in {where}); say it plainly, or --allow it as this lesson's new term")
     for term in (series_config(series)["forbid_terms"] if forbid_terms is None else forbid_terms):
         if term in text:
             where = next((s["id"] for s in secs if term in s["text"]), "?")
