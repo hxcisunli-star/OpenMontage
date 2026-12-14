@@ -216,6 +216,12 @@ def image_width(path):
     return size[0] if size else None
 
 
+# ch-exercises "answers do not leak": a lesson's own answer key values must not appear in its exercise questions. The words are
+# lesson 1's (S2-U01) answers, so they are checked on lesson 1 only; later lessons may legitimately ask about them (lesson 30's
+# question "北京今天要带伞吗" and its measurement dates gave a false alarm). Scoped by the user's decision, 2026-12-13.
+ANSWER_LEAK_WORDS = {"S2-U01": ("北京", "校门口咖啡", "2025", "2026", "知味咖啡")}
+
+
 def norm_id(value):
     """Normalize S02-U01 and S2-U01 spellings for source-file lookup."""
     value = str(value or "").strip()
@@ -1663,7 +1669,7 @@ class SiteChecker:
                 if not ans or "open" in ans.attrs:
                     problems.append("%s 练习%s 答案缺失或打开" % (unit, num))
             allq = norm_text("".join(text_of(first_descendant(a, "div", "q")) for a in articles if first_descendant(a, "div", "q")))
-            for forbidden in ("北京", "校门口咖啡", "2025", "2026", "知味咖啡"):
+            for forbidden in ANSWER_LEAK_WORDS.get(norm_id(unit), ()):
                 if forbidden in allq:
                     problems.append("%s 题面泄露答案关键值 %s" % (unit, forbidden))
             for number, (q_expected, a_expected) in expected.items():
