@@ -234,7 +234,7 @@ q.narr { quotes: "“" "”"; color: var(--fg-2); }
 
 /* 想一想：全页唯一的黄底块 */
 .think { background: var(--hl-soft); color: var(--hl-fg); border-radius: var(--r-m); padding: 14px 20px; }
-.think > summary { list-style: none; position: relative; padding-left: 24px; font-weight: 600; font-size: 16px; line-height: 1.7; }
+.think > summary { list-style: none; position: relative; padding-left: 24px; font-weight: 600; font-size: 16px; line-height: 1.7; white-space: pre-line; }      /* 2026-12-14：问句和选项在 summary 里用换行分开，原来被合并成一行 */
 .think > summary::-webkit-details-marker { display: none; }
 .think > summary::before { content: "▸"; position: absolute; left: 2px; top: 0; transition: transform .15s; }
 .think[open] > summary::before { transform: rotate(90deg); }
