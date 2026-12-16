@@ -242,6 +242,28 @@ def expected_texts(ws, P):
     return out
 
 
+GEMINI_PINYIN_MAX_BYTES = 10_000_000   # the pinyin run re-reads clips; keep its whole pick well under agy's 24 MiB inline-media budget
+
+
+def _gemini_audio(p, ws):
+    """What Gemini listens to: a 16 kHz mono copy (same file name, under ws/g16k/), since Gemini hears audio at 16 kHz mono anyway.
+    2026-12-15, lesson 31 assets gate: the 412.8 s narration_norm.wav (24 kHz) was 19.8 MB, about 26.4 MB as base64, and agy refused it
+    ("request inline media budget exceeded: request media exceeds limit 25165824"); the pinyin run failed the same way after re-reading clips.
+    The copies in ws/m stay as they are (Codex measures those).  Falls back to the original when ffmpeg fails."""
+    try:
+        rel = p.relative_to(ws / "m")
+    except ValueError:
+        rel = Path(p.name)
+    out = ws / "g16k" / rel
+    if not out.exists():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(p), "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(out)],
+                           capture_output=True, timeout=300)
+        if r.returncode or not out.exists():
+            return p
+    return out
+
+
 def gemini_jobs(stage, ws, items, note="", expected=None):
     """[(name, prompt, schema, kind, files)]"""
     jobs = []
@@ -260,6 +282,7 @@ def gemini_jobs(stage, ws, items, note="", expected=None):
         if group:
             groups.append(group)
         for i, g in enumerate(groups, 1):
+            g = [_gemini_audio(p, ws) for p in g]
             names = "、".join(str(p.relative_to(ws)) for p in g)
             jobs.append((f"audio{i}", f"{common}\n听这些音频：{names}。**不要看任何稿子**，每个文件逐字写下听到的内容（transcript，听不清的用[听不清]）；另外列出读错的字、拖长或被截断的词、奇怪的停顿、爆音杂音（issues，给大约第几秒）；voice 用一句话描述音色。无法听音频就 can_hear 填 false，不要编造。",
                          AUDIO_SCHEMA, "audio", g))
@@ -267,7 +290,13 @@ def gemini_jobs(stage, ws, items, note="", expected=None):
     if stage in ("sample", "assets") and audio and focus:
         terms = [x for x in re.split(r"[、，,；;（）()“”\s]+", focus.group(1)) if len(x) >= 2 and not re.search(r"[a-zāáǎàēéěèīíǐìōóǒòūúǔùü]", x)]
         hit = [p for p in audio if any(x in (expected or {}).get(p.name, "") for x in terms)]
-        pick = (hit or audio)[:8]
+        pick, size = [], 0
+        for p in (hit or audio)[:8]:
+            q = _gemini_audio(p, ws)
+            if pick and size + q.stat().st_size > GEMINI_PINYIN_MAX_BYTES:
+                break
+            pick.append(q)
+            size += q.stat().st_size
         names = "、".join(str(p.relative_to(ws)) for p in pick)
         jobs.append(("pinyin", f"{common}\n听这些音频：{names}。主持请特别听这些词的读音：{focus.group(1)}。对每个词，找到它在哪个文件、大约第几秒，写下你实际听到的读音（带声调的拼音）和你听到的整句；听不到这个词就写 not_found。把结果放进 clips：每个词一条，file 写文件，transcript 写“词｜听到的拼音｜整句”，issues 里写读得不对或拿不准的。",
                      AUDIO_SCHEMA, "pinyin", pick))
