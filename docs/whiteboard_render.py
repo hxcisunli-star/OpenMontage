@@ -275,6 +275,38 @@ def make_client(args):
     return RemoteRenderClient(identity=args.remote_identity, known_hosts=args.remote_known_hosts, port=args.remote_port)
 
 
+FAST_CLIENT = Path(os.environ.get("OPENMONTAGE_RENDER_FAST_PATH", "/usr/local/libexec/openmontage_fast.py"))
+
+
+def make_fast_factory(args):
+    """(factory or None, note).  The fast client (installed on 2026-12-16 with the render machine's performance update, see
+    /home/MyProject/144远程渲染性能优化方案.md) keeps one SSH connection open per client instead of a new one per call.  It allows ONE
+    caller at a time, so run_remote gives every job its own pair of clients ("ctl": prepare/upload/submit and the status polls, which never
+    overlap; "aux": the logs polls) and keeps the classic client for probe, download, retire and sweep.  OPENMONTAGE_RENDER_FAST=0 turns it off.
+    The module is loaded with `remote_cpu_render` aliased to tools.video.remote_cpu_render, so its RemoteRenderError is the class caught here."""
+    if os.environ.get("OPENMONTAGE_RENDER_FAST", "1") == "0":
+        return None, "classic client (OPENMONTAGE_RENDER_FAST=0)"
+    if not FAST_CLIENT.is_file():
+        return None, "classic client (fast client not installed)"
+    try:
+        import importlib.util
+        import tools.video.remote_cpu_render as base
+        sys.modules.setdefault("remote_cpu_render", base)
+        if sys.modules["remote_cpu_render"] is not base:
+            return None, "classic client (another remote_cpu_render module is loaded)"
+        spec = importlib.util.spec_from_file_location("openmontage_fast", FAST_CLIENT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if mod.RemoteRenderError is not base.RemoteRenderError:
+            return None, "classic client (fast client uses another RemoteRenderError)"
+    except Exception as exc:  # noqa: BLE001 - the fast path is optional; the classic client always works
+        return None, f"classic client (fast client failed to load: {str(exc)[:80]})"
+
+    def factory():
+        return mod.RemoteRenderClient(identity=args.remote_identity, known_hosts=args.remote_known_hosts, port=args.remote_port)
+    return factory, "fast client (one SSH connection per job)"
+
+
 def parse_profile(args, probe=None):
     """Render profile: --render-profile '<json>' wins over what the remote agent publishes in probe.render_profile."""
     if args.render_profile:
@@ -322,10 +354,11 @@ def choose_backend(args, quiet=False):
     total = int(args.workers or cap.get("max_total_workers") or probe.get("recommended_workers") or max(1, int(probe.get("max_concurrency", 16)) // 2))
     tabs = int(args.concurrency or prof.get("tabs") or TABS)
     note = "WARNING: allow-drift, pictures may differ from local; " + "; ".join(problems) if problems else "pixel-identical path"
+    fast, fast_note = make_fast_factory(args)
     return {"kind": "remote", "workers": total, "total_workers": total, "max_jobs": max_jobs, "tabs": tabs, "client": client, "probe": probe,
-            "features": feats, "render": {k: v for k, v in prof.items() if k != "tabs"}, "note": note,
+            "features": feats, "render": {k: v for k, v in prof.items() if k != "tabs"}, "note": note, "fast": fast,
             "label": f"remote (up to {total} processes x {tabs} tabs in {max_jobs} job(s); {probe.get('agent', 'agent')}, runtime {args.remote_runtime}"
-                     + (f", profile {json.dumps({k: v for k, v in prof.items() if k != 'tabs'})}" if prof else "") + ")"}
+                     + (f", profile {json.dumps({k: v for k, v in prof.items() if k != 'tabs'})}" if prof else "") + f"; {fast_note})"}
 
 
 def set_min_part(args, backend):
@@ -534,9 +567,21 @@ def run_remote(proj, args, backend, pp, pub, groups, install, cleanup_dir):
         else:
             retire_job(job, True)
 
+    fast = backend.get("fast")
+
+    def own_client():
+        """A fast client for one job and one role (each is used by one thread at a time); the classic client when the fast one is off or cannot start."""
+        if fast is None:
+            return client
+        try:
+            return fast()
+        except Exception as exc:  # noqa: BLE001 - e.g. an unsafe control directory: this job just uses the classic client
+            print(f"remote: fast client not available ({str(exc)[:100]}); this job uses the classic client", flush=True)
+            return client
+
     def new_job(g):
         job = {"id": f"om-{sha(proj.name.encode())[:10]}-{g['id']}-{stamp}".lower(), "group": g, "shown": 0, "offset": 0, "state": None, "stage": "new", "abort": threading.Event(),
-               "t_start": time.time(), "last_status_ok": time.time(), "stage_deadline": time.time() + 300}
+               "t_start": time.time(), "last_status_ok": time.time(), "stage_deadline": time.time() + 300, "ctl": own_client(), "aux": own_client()}
         all_jobs.append(job)
         return job
 
@@ -560,19 +605,20 @@ def run_remote(proj, args, backend, pp, pub, groups, install, cleanup_dir):
                 stage("build", 300)
                 build_remote_input(Path(tmp) / "input", pp, pub, spec)
                 size = dir_size(Path(tmp) / "input")
-                stage("prepare", client.CALL_DEADLINE + QUEUE_STAGE_SLACK)
-                client.prepare(job["id"], abort=ab)
-                stage("upload", client.upload_deadline(size) + client.REPLY_TIMEOUT + 2 * QUEUE_STAGE_SLACK)
-                client.upload(job["id"], Path(tmp) / "input", abort=ab)
-                stage("submit", client.CALL_DEADLINE + QUEUE_STAGE_SLACK)
+                ctl = job["ctl"]
+                stage("prepare", ctl.CALL_DEADLINE + QUEUE_STAGE_SLACK)
+                ctl.prepare(job["id"], abort=ab)
+                stage("upload", ctl.upload_deadline(size) + ctl.REPLY_TIMEOUT + 2 * QUEUE_STAGE_SLACK)
+                ctl.upload(job["id"], Path(tmp) / "input", abort=ab)
+                stage("submit", ctl.CALL_DEADLINE + QUEUE_STAGE_SLACK)
                 try:
-                    client.submit(job["id"], runtime, abort=ab)
+                    ctl.submit(job["id"], runtime, abort=ab)
                 except RemoteRenderError as exc:
                     if ab.is_set():
                         raise
                     # the answer may have been lost although the job was queued: ask about the ORIGINAL id before deciding anything (never submit it again, never take another id)
                     try:
-                        state = client.status(job["id"], abort=ab).get("state")
+                        state = ctl.status(job["id"], abort=ab).get("state")
                     except RemoteRenderError as exc2:
                         raise RemoteRenderError(f"submit answer unclear ({str(exc)[:80]}) and status failed too ({str(exc2)[:80]})") from exc2
                     if state in ("failed", "canceled"):
@@ -584,15 +630,15 @@ def run_remote(proj, args, backend, pp, pub, groups, install, cleanup_dir):
             return job, exc
 
     def poll_status(job):
-        st = client.status(job["id"])
+        st = job["ctl"].status(job["id"])
         job["last_status_ok"] = time.time()    # silence is judged by `status` alone: a logs call that hangs must not look like a dead render agent
         return st
 
     def poll_logs(job):
         if "log_offset" in feats:
-            r = client.logs(job["id"], job["offset"])
+            r = job["aux"].logs(job["id"], job["offset"])
             return r.get("log", ""), r.get("next", job["offset"]), job["shown"]
-        full = client.logs(job["id"]).get("log", "")
+        full = job["aux"].logs(job["id"]).get("log", "")
         return full[job["shown"]:], job["offset"], len(full)
 
     def fetch(job):
@@ -731,6 +777,13 @@ def run_remote(proj, args, backend, pp, pub, groups, install, cleanup_dir):
             j["abort"].set()   # ends any call of a job that is still blocked, so that no thread keeps the interpreter from exiting
         wait(bg, timeout=90)   # cancel -> final state -> cleanup takes up to ~50 s; what is still open is in the ledger and is retried by the next run
         pool.shutdown(wait=False, cancel_futures=True)
+        for j in all_jobs:     # the fast clients' open SSH connections (the classic client has none)
+            for c in {id(j["ctl"]): j["ctl"], id(j["aux"]): j["aux"]}.values():
+                if c is not client and hasattr(c, "close"):
+                    try:
+                        c.close()
+                    except Exception:  # noqa: BLE001 - closing is best effort; ControlPersist ends the connection anyway
+                        pass
         prog.close()
         left = ledger.pending()
         if left:
