@@ -249,6 +249,8 @@ table.t { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 
 .t .bad { color: var(--bad); font-weight: 700; }
 pre.code { background: var(--code-bg); color: var(--code-fg); padding: 14px 18px; border-radius: var(--r-s); overflow-x: auto; font-family: var(--font-mono); font-size: 14px; line-height: 1.65; margin: 0; }
 pre.code code, .cp-code code, .finish .req code { background: none; padding: 0; border-radius: 0; color: inherit; font: inherit; }
+pre.code.wrap { white-space: pre-wrap; word-break: keep-all; overflow-wrap: break-word; }      /* 代码块 "wrap": true（2026-12-15 第 31 课）：长命令在手机上折行显示，不藏在右边；复制下来每条命令仍是一行 */
+.keep-opt { white-space: nowrap; }      /* 段落 "keep_options": true（2026-12-15 第 31 课）：正文里的 --live 这类选项在手机上不被拆成两行 */
 
 /* ================= 图 ================= */
 .show { margin: 0; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); padding: 20px 24px 16px; display: flex; flex-direction: column; gap: 14px; }

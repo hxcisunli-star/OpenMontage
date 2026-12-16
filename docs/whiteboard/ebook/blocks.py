@@ -907,7 +907,10 @@ def render_block(b, ctx):
     if t == "lab":
         return render_lab(b, ctx.assets_root)
     if t == "p":
-        return f'<p>{esc(b["x"])}</p>'
+        x = esc(b["x"])
+        if b.get("keep_options"):      # optional (2026-12-15, lesson 31): a command-line option such as --live in the text is never split across two lines on a phone; the text itself is unchanged
+            x = re.sub(r"--[A-Za-z][A-Za-z0-9-]*", lambda m: f'<span class="keep-opt">{m.group(0)}</span>', x)
+        return f'<p>{x}</p>'
     if t == "h3":
         return f'<h3 class="sub">{esc(b["x"])}</h3>'
     if t == "story":
@@ -923,8 +926,9 @@ def render_block(b, ctx):
         rows = "".join("<tr>" + "".join(f"<td>{esc(c)}</td>" for c in row) + "</tr>" for row in b["rows"])
         cap = f'<p class="muted small">{esc(b["caption"])}</p>' if b.get("caption") else ""
         return f'<div class="scroll"><table class="t"><tr>{head}</tr>{rows}</table></div>{cap}'
-    if t == "code":
-        return f'<pre class="code" data-lang="{esc(b.get("lang", ""))}"><code>{esc(b["x"])}</code></pre>'
+    if t == "code":         # optional "wrap": true (2026-12-15, lesson 31): long one-line commands wrap on a narrow screen instead of hiding past the right edge; copying still gives each command on one line
+        cls = "code wrap" if b.get("wrap") else "code"
+        return f'<pre class="{cls}" data-lang="{esc(b.get("lang", ""))}"><code>{esc(b["x"])}</code></pre>'
     if t == "show":
         return show(b, ctx)
     if t == "fig3d":        # a 3D figure over the static figures of its records (2026-11-24; docs/whiteboard/ebook/INTERACTIVE.md)
