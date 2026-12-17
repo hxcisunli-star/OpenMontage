@@ -247,6 +247,7 @@ table.t { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 
 .t th { font-weight: 700; border-bottom: 2px solid var(--fg); background: none; }
 .t th, .t td { min-width: 3.4em; }      /* “0 遍”这种短格不再被长列挤成一字一行（第 1 章的标注表，重构前就有） */
 .t .bad { color: var(--bad); font-weight: 700; }
+.t .nw { white-space: nowrap; }      /* 表格 "nowrap_cols"（2026-12-16 第 32 课）：“十四遍”这类短格在手机上不断成两行 */
 pre.code { background: var(--code-bg); color: var(--code-fg); padding: 14px 18px; border-radius: var(--r-s); overflow-x: auto; font-family: var(--font-mono); font-size: 14px; line-height: 1.65; margin: 0; }
 pre.code code, .cp-code code, .finish .req code { background: none; padding: 0; border-radius: 0; color: inherit; font: inherit; }
 pre.code.wrap { white-space: pre-wrap; word-break: keep-all; overflow-wrap: break-word; }      /* 代码块 "wrap": true（2026-12-15 第 31 课）：长命令在手机上折行显示，不藏在右边；复制下来每条命令仍是一行 */
@@ -427,6 +428,9 @@ figcaption.rec > .tag { flex: none; }
 .cp-panel { container-type: inline-size; }
 .cp-columns { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 16px; min-width: 0; align-items: start; }
 @container (max-width: 620px) { .cp-columns { grid-template-columns: minmax(0, 1fr); } }
+.cp-wide .cp-columns { grid-template-columns: minmax(0, 1fr); }      /* 记录 "code_layout": "wide"（2026-12-16 第 32 课）：代码占满整宽、上下排 */
+.cp-wide .cp-code { white-space: pre; }      /* 同上：不折行（行尾注释不被挤到行首、看着像单独一行），放不下就左右滑 */
+.fact p[lang="en"], li > span[lang="en"] { font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, "Noto Sans", "DejaVu Sans", var(--font-body); }      /* 来源原话 "lang": "en"（2026-12-16 第 32 课）：英文原话先用西文字体，’ “” 不画成全角（不再出现 can’ t） */
 .cp-request, .cp-result { min-width: 0; padding: 12px 14px 14px; border-radius: var(--r-s); background: var(--note-bg); }
 .cp-request h4, .cp-result h4 { margin-bottom: 8px; font-size: 14px; line-height: 1.6; }
 .cp-code { max-width: 100%; margin: 0; padding: 12px 14px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: normal; word-break: normal; background: var(--code-bg); color: var(--code-fg); border-radius: var(--r-s); font-family: var(--font-mono); font-size: 13px; line-height: 1.65; }      /* 在空格和中文处换行；一个过长的词（JSON 的键）不从中间折，整块横向滚动 */
@@ -550,6 +554,7 @@ figcaption.rec > .tag { flex: none; }
 .lab-btn:disabled { opacity: .6; cursor: default; }
 .lab-starter, .lab-out, .lab-err, .lab-solution pre { font-family: var(--font-mono); font-size: 14px; line-height: 1.65; overflow-x: auto; padding: 12px; margin: 10px 0; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--note-bg); white-space: pre-wrap; overflow-wrap: anywhere; }
 .lab-starter code, .lab-solution code { padding: 0; background: none; font: inherit; }
+#lab-l32-fill-loop .lab-starter, #lab-l32-next-step .lab-starter { white-space: pre; overflow-wrap: normal; }      /* 第 32 课两个页内练习（2026-12-16）：代码预览在手机上不折行，行尾注释不被挤到行首，放不下就左右滑；只管这两个练习 */
 .lab-bar { flex-wrap: wrap; margin-bottom: 10px; }
 .lab-editor { height: 320px; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden; }
 .lab-err { color: var(--bad); }

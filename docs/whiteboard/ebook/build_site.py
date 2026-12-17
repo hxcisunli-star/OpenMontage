@@ -481,7 +481,10 @@ def chapter_html(u, b, books, units, chapters, stages, ctx_data, site_media):
     LEAK = re.compile(r"Codex|WebFetch|Antigravity|Gemini Flash|提案|评审|读者测试|\bN[0-9]\b|脚本阶段|托管|研究笔记|决策日志")      # lesson 3: the claim list's working notes (tool names, review numbers) rendered on a reader's page
     for k in used_claims:
         assert not LEAK.search(ctx.claims[k]["scope"] + ctx.claims[k]["statement"]), f"{u['id']}: claim {k} carries a working note into the reader's page: give the chapter a book copy of the claims file with a reader-facing scope (lesson 3: code/assemble_chapter.py SCOPE_READER)"
-    src_rows = "".join(f'<li><b>{esc(k)}</b>：{esc(ctx.claims[k]["statement"])} <span class="muted">适用范围：{esc(ctx.claims[k]["scope"])}</span></li>' for k in used_claims)
+    def src_statement(k):      # claim key "lang": "en" (2026-12-16, lesson 32): same Latin-first font as the fact card; claims without the key render exactly as before
+        text = esc(ctx.claims[k]["statement"])
+        return f'<span lang="en">{text}</span>' if ctx.claims[k].get("lang") == "en" else text
+    src_rows = "".join(f'<li><b>{esc(k)}</b>：{src_statement(k)} <span class="muted">适用范围：{esc(ctx.claims[k]["scope"])}</span></li>' for k in used_claims)
     mixed = any(ctx.records[i].get("kind") in ("cuts", "docs") for i in ctx.used_records)      # lesson 2: a local reproduction of two public cutting rules and quotes from archived pages are records too
     evidence_lead = ("这一章的“实测”里，模型调用的记录都是经模型网关调用的；切法示意是在本机用公开规则复现的；文档摘引取自存档页面（日期见各自的来源）。" if mixed else "这一章的“实测”都是经模型网关调用的记录，")
     kinds = [ctx.records[i].get("kind") for i in dict.fromkeys(ctx.used_records)]

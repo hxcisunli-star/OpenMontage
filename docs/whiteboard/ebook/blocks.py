@@ -540,8 +540,14 @@ def callpanel(r):
             f'<dd>{esc(field.get("value", ""))}</dd></div>'
         )
     status = "" if result.get("status") is None else f'<p class="cp-status">状态码：{esc(result.get("status"))}</p>'
+    # optional "code_layout": "wide" (2026-12-16, lesson 32): the code gets the whole figure width and keeps its own lines (scrolls sideways
+    # instead of wrapping), so an end-of-line Python comment is not pushed to the left edge where it reads like a separate line
+    layout = r.get("code_layout")
+    if layout not in (None, "wide"):
+        raise ValueError(f"unknown callpanel code_layout: {layout!r}")
+    wide = " cp-wide" if layout == "wide" else ""
     return (
-        '<div class="cp-panel"><div class="cp-columns">'
+        f'<div class="cp-panel{wide}"><div class="cp-columns">'
         f'<section class="cp-request"><h4>{esc(request.get("label", "请求"))}</h4>'
         f'<pre class="cp-code cp-lang-{esc(lang_slug)}" aria-label="代码（语言：{esc(lang)}）"><code>{code}</code></pre>'
         f'<div class="cp-legend" aria-label="代码标记图例">{legend}</div></section>'
@@ -891,7 +897,9 @@ def fact(b, ctx):
         u = ctx.urls[a]["url"]
         links.append(f'<a class="src-link" href="{esc(u)}" target="_blank" rel="noopener noreferrer">{esc(re.sub(r"^https?://", "", u))}</a>' + (f'（{esc(ctx.urls[a]["date"])}）' if len(dates) > 1 else ""))
     lead = f'原页（{esc(ctx.urls[c["archive"][0]]["date"])} 存档）：' if len(dates) == 1 else "原页（各页存档日期写在链接后面）："
-    return (f'<aside class="fact" data-claim="{esc(b["id"])}"><span class="tag tag-source">来源说</span> <span class="src">{esc(b["src"])}</span><p>{esc(c["statement"])}</p>'
+    # optional claim key "lang": "en" (2026-12-16, lesson 32): an English quote is set in a Latin font first, so ’ and “” are not drawn as full-width CJK punctuation ("can’ t")
+    en = ' lang="en"' if c.get("lang") == "en" else ""
+    return (f'<aside class="fact" data-claim="{esc(b["id"])}"><span class="tag tag-source">来源说</span> <span class="src">{esc(b["src"])}</span><p{en}>{esc(c["statement"])}</p>'
             f'<p class="scope">适用范围：{esc(c["scope"])}</p><p class="srcline">{lead}{"　".join(links)}</p></aside>')
 
 
@@ -910,6 +918,10 @@ def render_block(b, ctx):
         x = esc(b["x"])
         if b.get("keep_options"):      # optional (2026-12-15, lesson 31): a command-line option such as --live in the text is never split across two lines on a phone; the text itself is unchanged
             x = re.sub(r"--[A-Za-z][A-Za-z0-9-]*", lambda m: f'<span class="keep-opt">{m.group(0)}</span>', x)
+        for k in b.get("keep") or []:      # optional "keep": [...] (2026-12-16, lesson 32): each listed piece (an expression such as 21-9) stays on one line; the text itself is unchanged
+            if esc(k) not in x:
+                raise ValueError(f"p keep {k!r} is not in the paragraph")
+            x = x.replace(esc(k), f'<span class="keep-opt">{esc(k)}</span>')
         return f'<p>{x}</p>'
     if t == "h3":
         return f'<h3 class="sub">{esc(b["x"])}</h3>'
@@ -922,13 +934,24 @@ def render_block(b, ctx):
     if t == "callout":      # kind: tip | warn | info
         return f'<aside class="callout {esc(b.get("kind", "info"))}"><b>{esc(b.get("title", ""))}</b><p>{esc(b["x"])}</p></aside>'
     if t == "table":
-        head = "".join(f"<th>{esc(h)}</th>" for h in b["head"])
-        rows = "".join("<tr>" + "".join(f"<td>{esc(c)}</td>" for c in row) + "</tr>" for row in b["rows"])
+        nw = set(b.get("nowrap_cols") or [])      # optional "nowrap_cols": [i, ...] (2026-12-16, lesson 32): short cells such as 十四遍 in those columns never break on a phone
+        if not nw <= set(range(len(b["head"]))):
+            raise ValueError(f"table nowrap_cols {sorted(nw)} outside {len(b['head'])} columns")
+        kp = set(b.get("keep_parts_cols") or [])  # optional "keep_parts_cols": [i, ...] (2026-12-16, lesson 32): in those columns each part between "；" (such as 四圈：五遍) stays on one line; lines break only after "；"
+        if not kp <= set(range(len(b["head"]))):
+            raise ValueError(f"table keep_parts_cols {sorted(kp)} outside {len(b['head'])} columns")
+        cls = lambda i: ' class="nw"' if i in nw else ""
+        cell = lambda i, c: "；".join(f'<span class="keep-opt">{esc(x)}</span>' for x in c.split("；")) if i in kp else esc(c)
+        head = "".join(f"<th{cls(i)}>{esc(h)}</th>" for i, h in enumerate(b["head"]))
+        rows = "".join("<tr>" + "".join(f"<td{cls(i)}>{cell(i, c)}</td>" for i, c in enumerate(row)) + "</tr>" for row in b["rows"])
         cap = f'<p class="muted small">{esc(b["caption"])}</p>' if b.get("caption") else ""
         return f'<div class="scroll"><table class="t"><tr>{head}</tr>{rows}</table></div>{cap}'
     if t == "code":         # optional "wrap": true (2026-12-15, lesson 31): long one-line commands wrap on a narrow screen instead of hiding past the right edge; copying still gives each command on one line
         cls = "code wrap" if b.get("wrap") else "code"
-        return f'<pre class="{cls}" data-lang="{esc(b.get("lang", ""))}"><code>{esc(b["x"])}</code></pre>'
+        x = esc(b["x"])
+        if b.get("keep_options"):      # optional (2026-12-16, lesson 32): in a wrapped command an option such as --model is never split after its "--" on a phone; the copied text is unchanged
+            x = re.sub(r"--[A-Za-z][A-Za-z0-9-]*", lambda m: f'<span class="keep-opt">{m.group(0)}</span>', x)
+        return f'<pre class="{cls}" data-lang="{esc(b.get("lang", ""))}"><code>{x}</code></pre>'
     if t == "show":
         return show(b, ctx)
     if t == "fig3d":        # a 3D figure over the static figures of its records (2026-11-24; docs/whiteboard/ebook/INTERACTIVE.md)
