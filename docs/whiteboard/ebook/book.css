@@ -555,6 +555,7 @@ figcaption.rec > .tag { flex: none; }
 .lab-starter, .lab-out, .lab-err, .lab-solution pre { font-family: var(--font-mono); font-size: 14px; line-height: 1.65; overflow-x: auto; padding: 12px; margin: 10px 0; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--note-bg); white-space: pre-wrap; overflow-wrap: anywhere; }
 .lab-starter code, .lab-solution code { padding: 0; background: none; font: inherit; }
 #lab-l32-fill-loop .lab-starter, #lab-l32-next-step .lab-starter { white-space: pre; overflow-wrap: normal; }      /* 第 32 课两个页内练习（2026-12-16）：代码预览在手机上不折行，行尾注释不被挤到行首，放不下就左右滑；只管这两个练习 */
+#lab-l33-which-gate .lab-starter, #lab-l33-fill-gates .lab-starter, #lab-l33-which-gate .lab-solution pre, #lab-l33-fill-gates .lab-solution pre { white-space: pre; overflow-wrap: normal; }      /* 第 33 课两个页内练习（2026-12-19）：照第 32 课，代码预览和参考答案在手机上不折行，行尾注释不被挤到行首，放不下就左右滑；只管这两个练习 */
 .lab-bar { flex-wrap: wrap; margin-bottom: 10px; }
 .lab-editor { height: 320px; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden; }
 .lab-err { color: var(--bad); }
