@@ -270,9 +270,26 @@ def local_backend(reason):
     return {"kind": "local", "workers": workers, "total_workers": workers, "max_jobs": 1, "render": {}, "tabs": TABS, "note": reason, "label": f"local ({CORES} cores: {workers} processes x {TABS} tabs)"}
 
 
+def download_seconds():
+    """OPENMONTAGE_RENDER_DOWNLOAD_SECONDS (2026-12-18, lesson 33 final render): a whole-lesson download on a slow link took longer than the client's 900 s and the finished
+    job was thrown away. The variable raises the total budget of ONE download for this run only; the stall guard (bytes must keep moving) still catches a dead link."""
+    raw = os.environ.get("OPENMONTAGE_RENDER_DOWNLOAD_SECONDS", "").strip()
+    if not raw:
+        return None
+    value = float(raw)
+    if not 60 <= value <= 4 * 3600:
+        raise ValueError(f"OPENMONTAGE_RENDER_DOWNLOAD_SECONDS must be between 60 and 14400, got {raw!r}")
+    return value
+
+
 def make_client(args):
     from tools.video.remote_cpu_render import RemoteRenderClient
-    return RemoteRenderClient(identity=args.remote_identity, known_hosts=args.remote_known_hosts, port=args.remote_port)
+    client = RemoteRenderClient(identity=args.remote_identity, known_hosts=args.remote_known_hosts, port=args.remote_port)
+    seconds = download_seconds()
+    if seconds is not None:
+        client.STREAM_DEADLINE = seconds          # this instance only (download() reads self.STREAM_DEADLINE); the class default stays 900
+        print(f"remote: one download may take up to {seconds:.0f}s (OPENMONTAGE_RENDER_DOWNLOAD_SECONDS)", flush=True)
+    return client
 
 
 FAST_CLIENT = Path(os.environ.get("OPENMONTAGE_RENDER_FAST_PATH", "/usr/local/libexec/openmontage_fast.py"))
