@@ -312,6 +312,32 @@ def gemini_jobs(stage, ws, items, note="", expected=None):
     return jobs
 
 
+# 2026-12-18 (lesson 33 assets gate): two audio runs returned "[无法听音频]" for all 16 clips; a non-empty string passed as a transcript, the run counted as ok and
+# was never retried, and the reviewer only got a similarity-0 "major" per clip. A text that is nothing but bracketed notes, or a short "cannot hear" line, is not a transcript.
+NO_AUDIO = re.compile(r"无法(收)?听|听不到|没有(声音|音频)|无法(读取|播放|打开)(音频|文件)?|can(no|')t (hear|listen|play)|unable to (hear|listen|play)|no audio", re.I)
+
+
+def is_placeholder_transcript(text):
+    t = (text or "").strip()
+    rest = re.sub(r"\[[^\]]*\]|【[^】]*】|（[^）]*）|\([^)]*\)|[\s\W_]", "", t)
+    return not rest or (bool(NO_AUDIO.search(t)) and (len(rest) <= 12 or (rest.isascii() and len(t) <= 60)))      # a short line: 12 Chinese characters, or one English sentence
+
+
+def gemini_result_ok(kind, data, names):
+    """(ok, why) for one Gemini run: what counts is what came back, not what the model says about its own senses. In the 2026-11-05 trial one run transcribed all 8 clips
+    well and still wrote can_hear=false ("I only read what the file reader returns"), so the flag is kept in the report but is not the test."""
+    if kind == "audio":
+        got = {Path(c.get("file", "")).name for c in data.get("clips", []) if not is_placeholder_transcript(c.get("transcript"))}
+        missing = [n for n in names if n not in got]
+        return not missing, "no real transcript (empty or a 'cannot hear' placeholder) for: " + ", ".join(missing)
+    if kind == "pinyin":
+        return bool(data.get("clips")), "no word reported"
+    if kind == "video":
+        heard = not is_placeholder_transcript(data.get("heard_text"))
+        return bool(data.get("events")) and (heard or data.get("can_hear") is True), "no events, or no heard text for the piece (empty or a 'cannot hear' placeholder)"
+    return True, ""
+
+
 def run_gemini(job, ws, fake):
     name, prompt, schema, kind, files = job
     out = ws / "out" / f"gemini_{name}.json"
@@ -337,17 +363,7 @@ def run_gemini(job, ws, fake):
             data = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
     except (ValueError, AttributeError):
         return {"name": name, "status": "failed", "reason": f"no JSON result (exit {r.returncode}): {(r.stderr or r.stdout)[:200]}", "kind": kind, "files": [str(f.relative_to(ws)) for f in files]}
-    # What counts is what came back, not what the model says about its own senses: in the 2026-11-05 trial one run transcribed all 8 clips well and still wrote can_hear=false
-    # ("I only read what the file reader returns"), so the flag is kept in the report but is not the test.
-    if kind == "audio":
-        got = {Path(c.get("file", "")).name for c in data.get("clips", []) if (c.get("transcript") or "").strip()}
-        ok, why = all(f.name in got for f in files), "no transcript for: " + ", ".join(f.name for f in files if f.name not in got)
-    elif kind == "pinyin":
-        ok, why = bool(data.get("clips")), "no word reported"
-    elif kind == "video":
-        ok, why = bool(data.get("events")) and (bool((data.get("heard_text") or "").strip()) or data.get("can_hear") is True), "no events or no heard text for the piece"
-    else:
-        ok, why = True, ""
+    ok, why = gemini_result_ok(kind, data, [f.name for f in files])
     return {"name": name, "status": "ok" if ok else "failed", "reason": "" if ok else why, "kind": kind, "model": gemini_model(kind),
             "files": [str(f.relative_to(ws)) for f in files], "result": data, "seconds": round(time.time() - t0, 1)}
 

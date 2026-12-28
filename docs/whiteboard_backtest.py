@@ -1516,6 +1516,24 @@ def t_review_helpers_compare():
           and {f["file"]: f["severity"] for f in big}.get("m/b.wav") == "major", str(big)[:100])
 
 
+def t_review_helpers_placeholder():
+    """2026-12-18 (lesson 33 assets gate): a Gemini audio run that answered "[无法听音频]" for every clip counted as ok and was never retried."""
+    import whiteboard_review_helpers as H
+    names = ["s1_2.wav", "s2_2.wav"]
+
+    def audio(t1, t2):
+        return {"can_hear": True, "clips": [{"file": "m/s1_2.wav", "transcript": t1}, {"file": "m/s2_2.wav", "transcript": t2}]}
+    placeholders = ["[无法听音频]", "【无法听音频】", "无法听音频", "[听不清]", "  ", "(cannot hear the audio)", "I can't hear audio files."]
+    flagged = [p for p in placeholders if H.gemini_result_ok("audio", audio(p, "它要是不停呢？"), names)[0]]
+    check("helpers: a 'cannot hear' placeholder is not a transcript (the run fails and gets its one retry)", flagged == [], str(flagged))
+    real = H.gemini_result_ok("audio", audio("那它要是[听不清]不停呢？", "发出去，等不到回音。"), names)
+    check("helpers: a real transcript with an [听不清] gap still counts", real[0] is True, str(real))
+    check("helpers: an old-style empty transcript still fails", H.gemini_result_ok("audio", audio("", "好"), names)[0] is False)
+    vid_bad = H.gemini_result_ok("video", {"events": [{"t": 1, "what": "板书"}], "heard_text": "[无法听音频]", "can_hear": False}, [])
+    vid_ok = H.gemini_result_ok("video", {"events": [{"t": 1, "what": "板书"}], "heard_text": "问满六次还在开单。", "can_hear": False}, [])
+    check("helpers: a video run whose heard text is a placeholder fails, a real one passes", vid_bad[0] is False and vid_ok[0] is True, f"{vid_bad} {vid_ok}")
+
+
 def t_review_helpers_remote_overflow():
     """2026-11-09: when local Codex is at the cap, a review job goes to codexbox (the user's second server, own account) instead of waiting; WB_REMOTE_CODEX=0 turns it off."""
     import os, tempfile
@@ -1595,7 +1613,7 @@ def t_release_pack_offline_site():
 
 def main():
     slow = "--slow" in sys.argv
-    for t in (t_last_item, t_thumb, t_script_lint, t_lint_mixed, t_layout_rules, t_v2_fields, t_board_v2, t_pose_tool, t_cover_series, t_scene_plan_devices, t_registry_external_source, t_scene_plan_abstract_words, t_lint_camera_and_long_text, t_kit_devices, t_sfx, t_sfx_apply, t_sfx_answer_at, t_partner_action_presence, t_h3_clip, t_video_clip_cut, t_prepend_sting, t_callbacks, t_gate, t_gate_experiment, t_gate_delegate, t_gate_delegate_all_gates, t_review_helpers_compare, t_review_helpers_remote_overflow, t_release_pack_offline_site, t_wait, t_new_lesson, t_series, t_registry):
+    for t in (t_last_item, t_thumb, t_script_lint, t_lint_mixed, t_layout_rules, t_v2_fields, t_board_v2, t_pose_tool, t_cover_series, t_scene_plan_devices, t_registry_external_source, t_scene_plan_abstract_words, t_lint_camera_and_long_text, t_kit_devices, t_sfx, t_sfx_apply, t_sfx_answer_at, t_partner_action_presence, t_h3_clip, t_video_clip_cut, t_prepend_sting, t_callbacks, t_gate, t_gate_experiment, t_gate_delegate, t_gate_delegate_all_gates, t_review_helpers_compare, t_review_helpers_placeholder, t_review_helpers_remote_overflow, t_release_pack_offline_site, t_wait, t_new_lesson, t_series, t_registry):
         try:
             t()
         except Exception as e:  # a crashing test is a failing test
