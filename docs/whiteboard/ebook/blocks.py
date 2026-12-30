@@ -897,6 +897,9 @@ def fact(b, ctx):
         u = ctx.urls[a]["url"]
         links.append(f'<a class="src-link" href="{esc(u)}" target="_blank" rel="noopener noreferrer">{esc(re.sub(r"^https?://", "", u))}</a>' + (f'（{esc(ctx.urls[a]["date"])}）' if len(dates) > 1 else ""))
     lead = f'原页（{esc(ctx.urls[c["archive"][0]]["date"])} 存档）：' if len(dates) == 1 else "原页（各页存档日期写在链接后面）："
+    # optional claim key "page_date" (2026-12-29, lesson 34): the archive list keeps a local date; when the fetch falls on another day in UTC, print the UTC fetch date the scope line gives instead of a second, different date
+    if c.get("page_date"):
+        lead = f'原页（{esc(c["page_date"])} 取页）：'
     # optional claim key "lang": "en" (2026-12-16, lesson 32): an English quote is set in a Latin font first, so ’ and “” are not drawn as full-width CJK punctuation ("can’ t")
     en = ' lang="en"' if c.get("lang") == "en" else ""
     return (f'<aside class="fact" data-claim="{esc(b["id"])}"><span class="tag tag-source">来源说</span> <span class="src">{esc(b["src"])}</span><p{en}>{esc(c["statement"])}</p>'
