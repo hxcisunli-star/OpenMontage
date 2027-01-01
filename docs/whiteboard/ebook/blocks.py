@@ -525,6 +525,10 @@ def callpanel(r):
     lang = str(request.get("lang", ""))
     lang_slug = re.sub(r"[^A-Za-z0-9_-]+", "-", lang).strip("-") or "text"
     code = _cp_marked_code(request.get("code", ""), request.get("marks") or [])
+    if r.get("keep_options"):      # optional (2026-12-31, lesson 35): an option such as --demo inside the panel is never split after its "--"; the copied text is unchanged. Not for panels with marks.
+        if request.get("marks"):
+            raise ValueError("callpanel keep_options cannot be combined with marks")
+        code = re.sub(r"--[A-Za-z][A-Za-z0-9-]*", lambda m: f'<span class="keep-opt">{m.group(0)}</span>', code)
     legend = "".join(
         f'<span class="cp-legend-item cp-{role}"><i aria-hidden="true"></i>{esc(CP_ROLE_LABELS[role])}</span>'
         for role in dict.fromkeys(str(mark.get("role", "")) for mark in (request.get("marks") or []))

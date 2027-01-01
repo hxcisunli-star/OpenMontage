@@ -344,7 +344,7 @@ def ex_table(rows):
     return f'<div class="scroll ex-table"><table class="t">{th}{td}</table></div>'
 
 
-def ex_lines_html(lines):
+def ex_lines_html(lines, wrap_text=False):      # wrap_text (2026-12-31, lesson 35): ```text blocks (replies, records) wrap on a phone; code keeps its own lines
     out, i, n = [], 0, len(lines)
     while i < n:
         line = lines[i]
@@ -355,7 +355,8 @@ def ex_lines_html(lines):
             lead, lang = m.group(1).strip(), m.group(3)
             if lead:
                 out.append(f"<p>{ex_inline(lead)}</p>")
-            out.append(f'<pre class="code ex-code" data-lang="{esc(lang)}"><code>{esc(chr(10).join(lines[i + 1:close]))}</code></pre>')
+            cls = "code wrap ex-code" if wrap_text and lang == "text" else "code ex-code"
+            out.append(f'<pre class="{cls}" data-lang="{esc(lang)}"><code>{esc(chr(10).join(lines[i + 1:close]))}</code></pre>')
             i = close + 1
             continue
         if s.startswith("|") and s.endswith("|") and len(s) > 1:
@@ -383,13 +384,14 @@ def ex_lines_html(lines):
 
 
 def exercises_html(ex):
+    wt = bool(ex.get("wrap_text"))
     arts = []
     for n, e in enumerate(ex["items"], 1):
-        arts.append(f'<article class="exercise" data-ex="{n}"><div class="q"><h3>{esc(e["title"])}</h3>{ex_lines_html(e["q"])}</div>'
-                    f'<details class="answer"><summary>{esc(e["a_head"])}</summary>{ex_lines_html(e["a"])}</details></article>')
+        arts.append(f'<article class="exercise" data-ex="{n}"><div class="q"><h3>{esc(e["title"])}</h3>{ex_lines_html(e["q"], wt)}</div>'
+                    f'<details class="answer"><summary>{esc(e["a_head"])}</summary>{ex_lines_html(e["a"], wt)}</details></article>')
     return ('<section id="exercises" class="exsec"><header class="sec-head"><span class="no">★</span><h2>课后练习</h2></header>'
-            f'<div class="intro">{ex_lines_html(ex["intro"])}</div>{"".join(arts)}'
-            f'<div class="record"><h3>{esc(ex["record"][0])}</h3>{ex_lines_html(ex["record"][1:])}</div></section>')
+            f'<div class="intro">{ex_lines_html(ex["intro"], wt)}</div>{"".join(arts)}'
+            f'<div class="record"><h3>{esc(ex["record"][0])}</h3>{ex_lines_html(ex["record"][1:], wt)}</div></section>')
 
 
 GROUPED = {"fact": "facts", "term": "terms"}
